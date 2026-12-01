@@ -4,6 +4,19 @@ All notable changes to action0-req are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the version
 numbers follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Changed
+
+- Header lines are checked much faster, with the same rules and the same
+  errors. A field name is checked with one search instead of character
+  by character, and a line whose value is already a `str` skips the
+  handling of the other value forms. Building `Headers` from six lines
+  takes about a third of the time; an API client does that for every
+  response, where it was the costliest single step outside the network.
+- `Headers()` and a `Request` or `Response` without headers no longer go
+  through the type checks for the forms headers can be given in.
+
 ## 0.3.0 — 2026-11-26
 
 ### Added

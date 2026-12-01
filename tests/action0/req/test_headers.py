@@ -1,5 +1,9 @@
+import os
 import pickle
+import sys
 import unittest
+from collections.abc import Callable
+from types import FrameType
 from typing import Any
 from typing import cast
 from unittest import mock
@@ -711,6 +715,75 @@ class HeadersNameTestCase(unittest.TestCase):
     refuses, and for how it matches the ones it takes
     """
 
+    def test_every_character_is_judged_as_a_character_loop_would(self) -> None:
+        """
+        Test the one-search name check against the rule it implements,
+        spelled out per character, for every code point there is: a
+        name must not contain whitespace (as ``str.isspace()`` defines
+        it), a NUL or a colon.
+        """
+        everything = "".join(map(chr, range(sys.maxunicode + 1)))
+        refused = set(headers_module._BAD_NAME.findall(everything))
+        expected = {char for char in everything if char.isspace() or char in "\x00:"}
+        self.assertEqual(refused, expected)
+        # and the check is what stands between a name and the lines
+        for char in ("\x1f", "\x85", "\u2028", "\u3000"):
+            with self.subTest(char=char):
+                with self.assertRaises(ValueError):
+                    Headers().add(f"X{char}A", "1")
+        headers = Headers()
+        headers.add("X\u200bA", "1")  # a zero width space is not whitespace
+        self.assertEqual(headers.as_lines(), [("X\u200bA", "1")])
+
+    def test_a_refused_name_is_told_which_rule_it_breaks(self) -> None:
+        """
+        Test that the error still names the reason, whichever form the
+        value has (text takes a shortcut through the checks, everything
+        else the general path).
+        """
+        reasons = (
+            ("", "must not be empty"),
+            ("X A", "contains whitespace"),
+            ("X\tA", "contains whitespace"),
+            ("X:A", "contains a colon"),
+            ("X\rA", "a carriage return"),
+            ("X\nA", "a line feed"),
+            ("X\x00A", "a NUL character"),
+        )
+        for name, reason in reasons:
+            for value in ("text", 1, ["text"]):
+                with self.subTest(name=name, value=value):
+                    with self.assertRaisesRegex(ValueError, reason):
+                        Headers().add(name, cast("Any", value))
+        for value in ("a\rb", "a\nb", "a\x00b"):
+            for form in (value, [value]):
+                with self.subTest(form=form):
+                    with self.assertRaisesRegex(ValueError, "value of the header 'X-A' contains"):
+                        Headers().add("X-A", form)
+
+    def test_text_and_other_values_end_up_as_the_same_lines(self) -> None:
+        """
+        Test that the shortcut for a text value and the general path
+        produce the same lines — also for names and values that are
+        members of a string enum.
+        """
+        direct = Headers()
+        direct.add("Accept", "text/html")
+        direct.add(Header.CONTENT_TYPE, "application/json")
+        direct.add("X-Mode", Header.ACCEPT)
+
+        listed = Headers()
+        listed.add("Accept", ["text/html"])
+        listed.add(Header.CONTENT_TYPE, ["application/json"])
+        listed.add("X-Mode", [Header.ACCEPT])
+
+        self.assertEqual(direct.as_lines(), listed.as_lines())
+        self.assertEqual(
+            direct.as_lines(),
+            [("Accept", "text/html"), ("Content-Type", "application/json"), ("X-Mode", "Accept")],
+        )
+        self.assertEqual(direct, Headers(direct.as_lines()))
+
     def test_names_that_are_not_names_are_refused(self) -> None:
         """
         Test that a name which a recipient would not read as that name —
@@ -990,3 +1063,85 @@ class HeadersIndexTestCase(unittest.TestCase):
             self.assertEqual(len(headers.items()), 300)
         # 300 to build the index, 300 for the lookups of dict()
         self.assertLessEqual(calls, 1000)
+
+
+_PACKAGE = os.path.dirname(os.path.abspath(headers_module.__file__)) + os.sep
+"""Where the package under test lives (this test module has a path that
+looks much the same)."""
+
+
+def calls_inside_the_package(run: Callable[[], object]) -> int:
+    """
+    Count the Python function calls ``run`` makes inside ``action0.req``.
+
+    :param run: what to count (called once beforehand, to warm up)
+    :return: the number of calls
+    """
+    calls = 0
+
+    def profiler(frame: FrameType, event: str, arg: Any) -> None:
+        nonlocal calls
+        # list, dict and set comprehensions are functions of their own up
+        # to Python 3.11 and inlined after: left out, for equal counts
+        if (
+            event == "call"
+            and frame.f_code.co_filename.startswith(_PACKAGE)
+            and not frame.f_code.co_name.endswith("comp>")
+        ):
+            calls += 1
+
+    run()
+    previous = sys.getprofile()
+    sys.setprofile(profiler)
+    try:
+        run()
+    finally:
+        sys.setprofile(previous)
+    return calls
+
+
+class HeadersCostTestCase(unittest.TestCase):
+    """
+    tests that taking in header lines stays cheap: a limit on the Python
+    function calls it makes.
+
+    An API client builds :py:class:`~action0.req.headers.Headers` from
+    the lines of every response. When each character of each name went
+    through a Python loop that took 114 calls for six lines and was the
+    most expensive step of a request outside the network. Time cannot be
+    limited in a test (it fails on a busy machine); the number of calls
+    is the same everywhere. A change that needs more is a decision to
+    take with a measurement in hand — then raise the limit here.
+    """
+
+    LINES = [
+        ("Server", "openresty/1.31.9.1"),
+        ("Date", "Tue, 01 Dec 2026 15:32:15 GMT"),
+        ("Content-Type", "application/json"),
+        ("Transfer-Encoding", "chunked"),
+        ("Connection", "keep-alive"),
+        ("Content-Encoding", "gzip"),
+    ]
+
+    def test_the_counting_counts(self) -> None:
+        """
+        Test that the counter sees the package at all.
+        """
+        self.assertEqual(calls_inside_the_package(lambda: Headers()), 1)
+
+    def test_a_text_line_costs_two_calls(self) -> None:
+        """
+        Test the lines of a response: the constructor, and ``add()`` and
+        the check for each line.
+        """
+        lines = self.LINES
+        self.assertLessEqual(calls_inside_the_package(lambda: Headers(lines)), 1 + 2 * len(lines))
+
+    def test_adding_a_line(self) -> None:
+        """
+        Test a single ``add()`` of a text value.
+        """
+        headers = Headers()
+        self.assertLessEqual(
+            calls_inside_the_package(lambda: headers.add("Accept", "application/json")), 2
+        )
