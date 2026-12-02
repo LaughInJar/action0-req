@@ -44,6 +44,13 @@ from action0.req import BodyTypes, HeaderTypes, HeaderValue  # the type aliases
    :undoc-members:
 ```
 
+## Multipart bodies
+
+```{eval-rst}
+.. automodule:: action0.req.multipart
+   :members:
+```
+
 ## Status
 
 ```{eval-rst}

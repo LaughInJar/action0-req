@@ -442,6 +442,78 @@ print(req.as_str(include_body=True, separator="\n"))
 # <BytesBody>
 ```
 
+### Forms with files: multipart
+
+{py:class}`~action0.req.multipart.MultipartBody` encodes a
+`multipart/form-data` body — what an HTML form with a file input sends,
+and what most upload endpoints expect. Fields are given as a mapping or
+as name/value pairs; a value is text, a number, bytes or a producer,
+and a list sends the field once per element:
+
+```python
+from action0.req import MultipartBody
+
+body = MultipartBody({"title": "Quarterly report", "tag": ["finance", 2026]}, boundary="frontier")
+print(body.content_type)
+# multipart/form-data; boundary=frontier
+print(body.as_bytes().decode().replace("\r\n", "\n"), end="")
+# --frontier
+# Content-Disposition: form-data; name="title"
+#
+# Quarterly report
+# --frontier
+# Content-Disposition: form-data; name="tag"
+#
+# finance
+# --frontier
+# Content-Disposition: form-data; name="tag"
+#
+# 2026
+# --frontier--
+```
+
+A file — or any value that needs a filename, a content type or headers
+of its own — is a {py:class}`~action0.req.multipart.Part`. The request
+gets the body's `content_type`, which names the boundary:
+
+```python
+from action0.req import MultipartBody, Part, Request
+
+body = MultipartBody(
+    [
+        ("title", "Quarterly report"),
+        ("file", Part.file("reports/2026-q3.pdf")),  # streamed from disk
+        ("meta", Part('{"pages": 12}', content_type="application/json")),
+    ]
+)
+request = Request(
+    "https://api.example.com/documents",
+    "POST",
+    headers={"Content-Type": body.content_type},
+    body=body,
+)
+```
+
+- `Part.file(path)` streams the file when the body is sent and announces
+  the last component of the path as the filename. A part with a
+  filename gets a content type guessed from it
+  (`application/octet-stream` if the ending says nothing) unless you
+  give one.
+- The body is a {py:class}`~action0.req.body.BodyProducer`: `chunks()`
+  and `achunks()` pass the content of a producer part on chunk by
+  chunk, so a large file is never in memory as a whole.
+  `content_length()` is known whenever every part knows its own.
+- The boundary is 32 random hex digits unless you set one. The content
+  is not searched for it (a stream could not be), so a boundary of your
+  own must be one that does not occur in the parts.
+- A field name or a filename cannot break out of its header: the
+  characters that would end the quoted value or the line are
+  percent-encoded, as browsers do it; text beyond ASCII is sent in
+  UTF-8.
+- Whether the body can be read again — for a retry — depends on its
+  parts: text, bytes and files given by their path can, a part
+  streaming from a generator cannot.
+
 ## Streaming bodies
 
 Besides {py:class}`~action0.req.body.BytesBody` there are three

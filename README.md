@@ -149,6 +149,21 @@ with Response(200, body=IterableBody([compressed[:8], compressed[8:]])) as resp:
     print(resp.body_bytes() == compressed)  # True
 ```
 
+A form with files is a `MultipartBody`; a file part is streamed from
+disk when the body is sent:
+
+```python
+from action0.req import MultipartBody, Part, Request
+
+body = MultipartBody({"title": "Quarterly report", "file": Part.file("reports/2026-q3.pdf")})
+request = Request(
+    "https://api.example.com/documents",
+    "POST",
+    headers={"Content-Type": body.content_type},  # multipart/form-data; boundary=...
+    body=body,
+)
+```
+
 ## Development
 
 The project is managed with [uv](https://docs.astral.sh/uv/); `uv run`
