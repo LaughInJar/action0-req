@@ -11,6 +11,8 @@ from .headers import Header
 from .headers import Headers
 from .headers import HeaderTypes
 from .headers import HeaderValue
+from .multipart import MultipartBody
+from .multipart import Part
 from .request import Method
 from .request import Request
 from .response import Response
@@ -30,6 +32,8 @@ __all__ = [
     "Headers",
     "IterableBody",
     "Method",
+    "MultipartBody",
+    "Part",
     "Request",
     "Response",
     "SpooledBody",

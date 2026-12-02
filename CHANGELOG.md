@@ -6,6 +6,19 @@ numbers follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Added
+
+- `MultipartBody`: a `multipart/form-data` body (RFC 7578) as a body
+  producer. Fields are given as a mapping or as name/value pairs — text,
+  numbers, bytes or producers, a list for a field that occurs several
+  times; the parts are encoded as the body is read, and a producer part
+  (a file) is streamed. `content_type` is the header value a request
+  with the body needs, with the boundary; `content_length()` is known
+  when every part knows its own.
+- `Part`: a field value with a filename, a content type or headers of
+  its own. `Part.file(path)` is a file on disk, streamed and readable
+  again; a part with a filename gets its content type guessed from it.
+
 ### Changed
 
 - Header lines are checked much faster, with the same rules and the same
