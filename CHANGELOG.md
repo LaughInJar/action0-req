@@ -4,7 +4,7 @@ All notable changes to action0-req are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the version
 numbers follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.3.1 — 2026-12-02
 
 ### Added
 
@@ -21,6 +21,9 @@ numbers follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **action0-url 0.2.2 is required** (was 0.2.1). It copies and renders
+  URLs faster, with the same results — which a request does for every
+  send; nothing else changes with it.
 - Header lines are checked much faster, with the same rules and the same
   errors. A field name is checked with one search instead of character
   by character, and a line whose value is already a `str` skips the

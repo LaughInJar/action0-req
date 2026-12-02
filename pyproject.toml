@@ -10,10 +10,11 @@ license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = [
-    # 0.2.1 for Url.request_target and Url.raw_authority. Capped below the
-    # next minor: action0-url is 0.x, where a minor release may change
-    # behaviour (as 0.2.0 did)
-    "action0-url>=0.2.1,<0.3",
+    # 0.2.1 for Url.request_target and Url.raw_authority, 0.2.2 for its
+    # faster copying and rendering (a request copies and renders its URL
+    # every time). Capped below the next minor: action0-url is 0.x, where
+    # a minor release may change behaviour (as 0.2.0 did)
+    "action0-url>=0.2.2,<0.3",
 ]
 keywords = ["http", "request", "response", "headers", "status", "manipulation"]
 classifiers = [
