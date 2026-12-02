@@ -35,6 +35,16 @@ _LINE_END = re.compile(r"\r?\n")
 # (or, for NUL, the string) on the wire and let a value smuggle in a field
 _UNSAFE = re.compile(r"[\r\n\x00]")
 
+# What a field name must not contain, in one pattern: whitespace of any
+# kind (which includes CR and LF), a NUL and a colon. "\s" is exactly what
+# str.isspace() calls whitespace (a test compares the two for every code
+# point). One search answers the usual question — is this name fine? — for
+# the whole name at once; looking at it character by character in Python
+# made validating the header lines the most expensive part of building a
+# request or a response. _check_name still works out WHICH rule a bad name
+# breaks.
+_BAD_NAME = re.compile(r"[\s\x00:]")
+
 _UNSAFE_NAMES = {"\r": "a carriage return", "\n": "a line feed", "\x00": "a NUL character"}
 
 _ASCII_LOWER = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
@@ -105,6 +115,9 @@ def _check_name(name: str) -> None:
     :raises ValueError: if the name is empty or contains a CR, an LF, a
                         NUL, any other whitespace or a colon
     """
+    if name and _BAD_NAME.search(name) is None:
+        # nothing wrong with it: the common case, settled by one search
+        return
     if not name:
         raise ValueError("a header name must not be empty")
     _check_safe(name, "header name")
@@ -185,6 +198,18 @@ def _lines(name: str, value_s: Union[HeaderValue, Iterable[HeaderValue]]) -> lis
                         colon; if the name or a value contains a CR, an
                         LF or a NUL
     """
+    if isinstance(name, str) and type(value_s) is str:
+        # The common case — one line, its value already text — with the
+        # same checks as below, but without the detours for the other
+        # forms a value can have (numbers, bools, lists of them). Every
+        # header line of every request and response comes through here,
+        # so those detours added up to about a third of the time spent
+        # on a request outside the network.
+        if not name or _BAD_NAME.search(name) is not None:
+            _check_name(name)  # raises, naming the rule that is broken
+        if _UNSAFE.search(value_s) is not None:
+            _check_safe(value_s, f"value of the header {name!r}")  # raises
+        return [(name, value_s)]
     if not isinstance(name, str):
         raise TypeError(f"a header name must be a str, got {type(name).__name__}: {name!r}")
     _check_name(name)
@@ -327,7 +352,12 @@ class Headers(MutableMapping[str, str]):
         """
         self._lines: list[tuple[str, str]] = []
 
-        if isinstance(headers, Headers):
+        if headers is None:
+            # asked first: every request and response without headers of
+            # its own would otherwise go through all the type checks below
+            pass
+
+        elif isinstance(headers, Headers):
             self._lines = list(headers._lines)
 
         elif isinstance(headers, str):
@@ -361,7 +391,7 @@ class Headers(MutableMapping[str, str]):
                 name, value_s = item
                 self.add(name, value_s)
 
-        elif headers is not None:
+        else:
             raise TypeError(
                 "headers must be a raw header block, a mapping, an iterable of "
                 f"(name, value) tuples or a Headers instance, got {type(headers).__name__}"
