@@ -21,6 +21,9 @@ numbers follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **action0-url 0.2.2 is required** (was 0.2.1). It copies and renders
+  URLs faster, with the same results — which a request does for every
+  send; nothing else changes with it.
 - Header lines are checked much faster, with the same rules and the same
   errors. A field name is checked with one search instead of character
   by character, and a line whose value is already a `str` skips the
